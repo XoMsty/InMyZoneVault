@@ -1,0 +1,13 @@
+{
+  "site": "InMyZoneVault",
+  "folders": [
+    {
+      "id": "my-first-folder",
+      "name": "My first folder",
+      "cover": "music/my-first-folder/cover.jpg",
+      "tracks": [
+        { "title": "Song name", "file": "music/my-first-folder/song.mp3" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>InMyZoneVault</title>
+<style>
+:root{--bg:#fafaf8;--fg:#161616;--mute:#7b7b75;--line:#e3e3de;--card:#fff;color-scheme:light}
+@media (prefers-color-scheme: dark){:root{--bg:#111;--fg:#ececea;--mute:#8b8b86;--line:#272727;--card:#191919;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding-bottom:140px}
+header{padding:18px 24px 0}header h1{margin:0;font-size:18px;font-weight:600}
+main{max-width:760px;margin:0 auto;padding:28px 20px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:24px 20px}
+.cvb{display:block;width:100%;text-align:left}
+.cover{aspect-ratio:1;width:100%;object-fit:cover;border-radius:12px;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;color:var(--mute);font-size:36px;box-sizing:border-box}
+.cvb:hover .cover{border-color:var(--fg)}
+.cname{display:block;margin-top:8px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m{color:var(--mute);font-size:12px}
+.nav{display:flex;align-items:center;gap:14px;margin-bottom:16px}.nav b{font-size:16px}
+.act{color:var(--mute);font-size:12px;padding:6px 4px}.act:hover{color:var(--fg)}
+.row{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line)}
+.row.cur .t{font-weight:600}
+.pp{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;flex:none;background:var(--card);font-size:12px}
+.row.cur .pp{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.empty{color:var(--mute);text-align:center;padding:40px 0}
+#msg{min-height:20px;font-size:13px;color:var(--mute);margin-bottom:8px}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:12px 20px calc(12px + env(safe-area-inset-bottom,0px))}
+.bar>div{max-width:760px;margin:0 auto}
+.bar b{display:block;margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctl{display:flex;align-items:center;gap:12px}.ctl .pp{width:38px;height:38px}
+input[type=range]{flex:1;min-width:0;accent-color:var(--fg)}
+.hide{display:none}
+</style></head>
+<body>
+<header><h1 id="site">InMyZoneVault</h1></header>
+<main><div id="nav" class="nav hide"><button class="act" id="back">← All folders</button><b id="ft"></b><button class="act" id="inv" style="margin-left:auto">copy invite link</button></div>
+<div id="msg" role="status"></div><div id="view"><div class="empty">Loading…</div></div></main>
+<div class="bar hide" id="bar"><div><b id="bn">—</b><div class="ctl"><button class="pp" id="bp" aria-label="Play or pause">▶</button><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek"><span class="m" id="tm">0:00 / 0:00</span></div></div></div>
+<audio id="au" preload="metadata"></audio>
+<script>
+const $=id=>document.getElementById(id),au=$('au');
+let lib={folders:[]},openF=null,lockF=null,cur=null;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=s=>{if(!isFinite(s))return'0:00';s=Math.floor(s);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const folder=id=>lib.folders.find(f=>f.id===id);
+const base=t=>t.file.split('/').pop();
+const say=t=>{$('msg').textContent=t};
+function render(){
+  const f=folder(openF);
+  $('nav').classList.toggle('hide',!f);$('back').classList.toggle('hide',!!lockF);
+  if(lockF&&!f){$('nav').classList.add('hide');$('view').innerHTML='<div class="empty">This invite link is no longer available.</div>';return}
+  if(f){
+    $('ft').textContent=f.name;
+    $('view').innerHTML=f.tracks.length?f.tracks.map((t,i)=>{
+      const on=cur&&cur.fid===f.id&&cur.i===i,pl=on&&!au.paused;
+      return '<div class="row'+(on?' cur':'')+'" data-i="'+i+'"><button class="pp" data-a="play" aria-label="Play '+esc(t.title)+'">'+(pl?'❚❚':'▶')+'</button><span class="t">'+esc(t.title)+'</span><button class="act" data-a="link">link</button></div>'}).join(''):'<div class="empty">No tracks in this folder yet.</div>';
+  }else{
+    $('view').innerHTML=lib.folders.length?'<div class="grid">'+lib.folders.map(f=>'<div><button class="cvb" data-f="'+esc(f.id)+'" aria-label="Open '+esc(f.name)+'"><img class="cover" alt="" src="'+esc(f.cover||'')+'"><span class="cname">'+esc(f.name)+'</span><span class="m">'+f.tracks.length+(f.tracks.length===1?' track':' tracks')+'</span></button></div>').join('')+'</div>':'<div class="empty">Nothing here yet.</div>';
+    document.querySelectorAll('img.cover').forEach(i=>i.onerror=()=>{const d=document.createElement('div');d.className='cover';d.textContent='♪';i.replaceWith(d)});
+  }
+}
+function go(id){openF=id;history.replaceState(null,'',id?'#'+id:location.pathname+location.search);render();scrollTo(0,0)}
+function load(fid,i,play){
+  const f=folder(fid),t=f&&f.tracks[i];if(!t)return;
+  cur={fid,i};au.src=t.file;$('bn').textContent=t.title;$('bar').classList.remove('hide');
+  if(play)au.play().catch(()=>say('Could not play this file in your browser.'));
+  render();
+}
+async function copy(url,msg){try{await navigator.clipboard.writeText(url);say(msg)}catch(_){say('Copy this link: '+url)}}
+const root=()=>location.href.split('#')[0];
+$('view').addEventListener('click',e=>{
+  const c=e.target.closest('[data-f]');if(c)return go(c.dataset.f);
+  const b=e.target.closest('button');if(!b||!openF)return;
+  const i=+b.closest('.row').dataset.i;
+  if(b.dataset.a==='play'){cur&&cur.fid===openF&&cur.i===i?(au.paused?au.play():au.pause()):load(openF,i,true)}
+  if(b.dataset.a==='link'){const t=folder(openF).tracks[i];const u=root()+'#'+openF+'/'+encodeURIComponent(base(t));history.replaceState(null,'','#'+openF+'/'+encodeURIComponent(base(t)));copy(u,'Track link copied.')}
+});
+$('back').onclick=()=>go(null);
+$('inv').onclick=()=>openF&&copy(root()+'#'+openF,'Invite link copied. It opens only this folder.');
+$('bp').onclick=()=>{if(cur)au.paused?au.play():au.pause()};
+$('seek').oninput=e=>{if(au.duration)au.currentTime=e.target.value/1000*au.duration};
+au.onplay=au.onpause=()=>{$('bp').textContent=au.paused?'▶':'❚❚';render()};
+au.ontimeupdate=()=>{if(au.duration)$('seek').value=au.currentTime/au.duration*1000;$('tm').textContent=fmt(au.currentTime)+' / '+fmt(au.duration)};
+au.onended=()=>{if(!cur)return;const f=folder(cur.fid);if(f&&cur.i<f.tracks.length-1)load(cur.fid,cur.i+1,true)};
+function fromHash(first){
+  const [fid,...r]=location.hash.slice(1).split('/');if(!fid||!folder(fid))return;
+  if(first&&!r.length)lockF=fid;
+  openF=fid;render();
+  if(r.length){const n=decodeURIComponent(r.join('/')),f=folder(fid),i=f.tracks.findIndex(t=>base(t)===n);if(i>=0)load(fid,i,false)}
+}
+fetch('library.json',{cache:'no-store'}).then(r=>r.json()).then(j=>{
+  lib=j;lib.folders=(lib.folders||[]).map(f=>({...f,tracks:f.tracks||[]}));
+  if(j.site){$('site').textContent=j.site;document.title=j.site}
+  fromHash(true);render();
+}).catch(()=>{$('view').innerHTML='<div class="empty">Could not load library.json.</div>'});
+addEventListener('hashchange',()=>fromHash(false));
+</script>
+</body></html>
